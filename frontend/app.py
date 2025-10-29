@@ -1,33 +1,50 @@
-# frontend/app.py
 import streamlit as st
 import requests
 
 BACKEND_URL = "http://127.0.0.1:8000/convert-docx"
 
 st.set_page_config(page_title="DOCX Report Viewer", layout="wide")
-
 st.title("📝 DOCX 보고서 미리보기 & 편집기 (MVP)")
 
-uploaded_file = st.file_uploader("DOCX 파일을 업로드하세요", type=["docx"])
+tab1, tab2 = st.tabs(["파일 업로드", "직접 입력"])
 
-if uploaded_file:
-    with st.spinner("문서를 변환 중입니다..."):
-        files = {"file": (uploaded_file.name, uploaded_file.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")}
-        response = requests.post(BACKEND_URL, files=files)
+# 세션 상태에 내용 저장
+if "contents" not in st.session_state:
+    st.session_state.contents = []
 
-    if response.status_code == 200:
-        data = response.json()
-        html_content = data.get("html", "")
-        st.markdown("### 🔍 변환된 문서 (편집 가능)")
-        
-        # HTML 편집기 영역
-        edited_html = st.text_area("HTML 편집", html_content, height=400)
+with tab1:
+    uploaded_file = st.file_uploader("DOCX 파일을 업로드하세요", type=["docx"])
+    if uploaded_file:
+        with st.spinner("문서를 변환 중입니다..."):
+            files = {"file": (uploaded_file.name, uploaded_file.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")}
+            response = requests.post(BACKEND_URL, files=files)
+        if response.status_code == 200:
+            data = response.json()
+            html_content = data.get("html", "")
+            st.markdown("### 🔍 변환된 문서 (편집 가능)")
+            edited_html = st.text_area("HTML 편집", html_content, height=400)
+            if st.button("이 내용 저장하기", key="save_file_content"):
+                st.session_state.contents.append(edited_html)
+                st.success("파일에서 추출한 내용이 저장되었습니다.")
+            st.markdown("### 📄 실시간 미리보기")
+            st.markdown(edited_html, unsafe_allow_html=True)
+        else:
+            st.error(f"서버 오류: {response.text}")
 
-        # 미리보기
-        st.markdown("### 📄 실시간 미리보기")
-        st.markdown(edited_html, unsafe_allow_html=True)
+with tab2:
+    manual_content = st.text_area("직접 입력", "", height=200)
+    if st.button("입력 내용 저장", key="save_manual_content"):
+        if manual_content.strip():
+            st.session_state.contents.append(manual_content)
+            st.success("직접 입력한 내용이 저장되었습니다.")
 
-        # 나중에 저장 기능 연결 예정
-        st.info("이후 DOCX/PDF로 내보내는 기능이 추가될 예정입니다.")
-    else:
-        st.error(f"서버 오류: {response.text}")
+st.markdown("## 🗂️ 저장된 모든 내용")
+for idx, content in enumerate(st.session_state.contents, 1):
+    st.write(f"**{idx}.**")
+    st.write(content)
+
+# LLM 입력값으로 활용
+if st.button("LLM 입력값으로 사용하기"):
+    llm_input = "\n\n".join(st.session_state.contents)
+    st.info("LLM 입력값이 준비되었습니다.")
+    st.code(llm_input)
