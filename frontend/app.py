@@ -1,15 +1,18 @@
 import streamlit as st
+import streamlit.components.v1 as components
 import requests
 
 BACKEND_URL = "http://127.0.0.1:8000/convert-docx"
 TEXT_API_URL = "http://127.0.0.1:8000/extract-text"
 TEMPLATE_API_URL = "http://127.0.0.1:8000/extract-template"
-
+REPORT_API_URL = "http://127.0.0.1:8000/generate-report"
 
 st.set_page_config(page_title="DOCX Report Viewer", layout="wide")
 st.title("📝 DOCX 보고서 미리보기 & 편집기 (MVP)")
 
-tab1, tab2, tab3 = st.tabs(["파일 업로드(HTML)", "파일 업로드(텍스트)", "직접 입력"])
+tab1, tab2, tab3, tab4 = st.tabs([
+    "파일 업로드(HTML)", "파일 업로드(텍스트)", "직접 입력", "보고서 생성"
+])
 
 # 세션 상태에 내용 저장
 if "contents" not in st.session_state:
@@ -82,12 +85,45 @@ with tab3:
             st.session_state.contents.append(manual_content)
             st.success("직접 입력한 내용이 저장되었습니다.")
 
+with tab4:
+    st.header("보고서 생성")
+    if st.session_state.templates:
+        template_names = [tpl.get("name", f"템플릿 {i+1}") for i, tpl in enumerate(st.session_state.templates)]
+        selected_idx = st.selectbox("보고서 생성에 사용할 양식 선택", range(len(template_names)), format_func=lambda i: template_names[i])
+        selected_template = st.session_state.templates[selected_idx]
+        st.markdown("### 선택된 양식")
+        st.json(selected_template)
+
+        contents_text = "\n\n".join(st.session_state.contents)
+
+        if st.button("보고서 생성", key="generate_report"):
+            payload = {
+                "purpose": selected_template.get("purpose", ""),
+                "structure": selected_template.get("structure", ""),
+                "tone": selected_template.get("tone", ""),
+                "style": selected_template.get("style", ""),
+                "contents": contents_text
+            }
+            with st.spinner("보고서 생성 중..."):
+                response = requests.post(REPORT_API_URL, json=payload)
+            if response.status_code == 200:
+                report = response.json().get("report", "")
+                st.markdown("### 생성된 보고서 (편집 가능)")
+                # 1. 편집 가능한 텍스트 에디터
+                edited_report = st.text_area("보고서 편집", report, height=400)
+                # 2. HTML 렌더링된 형태
+                st.markdown("### 생성된 보고서 (HTML 미리보기)")
+                components.html(edited_report, height=600, scrolling=True)
+            else:
+                st.error(f"보고서 생성 실패: {response.text}")
+    else:
+        st.info("양식을 먼저 추출하고 저장하세요.")
+
 st.markdown("## 🗂️ 저장된 모든 내용")
 for idx, content in enumerate(st.session_state.contents, 1):
     st.write(f"**{idx}.**")
     st.write(content)
 
-# LLM 입력값으로 활용
 if st.button("LLM 입력값으로 사용하기"):
     llm_input = "\n\n".join(st.session_state.contents)
     st.info("LLM 입력값이 준비되었습니다.")

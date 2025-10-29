@@ -6,7 +6,7 @@ import mammoth  # DOCX → HTML 변환용
 import tempfile
 from docx import Document  # DOCX 텍스트 추출용
 import os, json, re
-from llm_api import extract_template_from_html  # LLM 연동 함수
+from llm_api import extract_template_from_html, call_llm  # LLM 연동 함수
 from dotenv import load_dotenv
 
 app = FastAPI()
@@ -74,5 +74,23 @@ async def extract_template_api(html: str = Body(..., embed=True)):
             return JSONResponse({"template": template_json})
         else:
             return JSONResponse({"error": "LLM 응답에서 JSON 추출 실패"}, status_code=500)
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+    
+
+@app.post("/generate-report")
+async def generate_report_api(data: dict = Body(...)):
+    try:
+        with open("prompts/generate_report.txt", "r", encoding="utf-8") as f:
+            prompt_template = f.read()
+        prompt = prompt_template.format(
+            purpose=data.get("purpose", ""),
+            structure=data.get("structure", ""),
+            tone=data.get("tone", ""),
+            style=data.get("style", ""),
+            contents=data.get("contents", "")
+        )
+        report = call_llm(prompt, api_key=OPENAI_API_KEY)
+        return JSONResponse({"report": report})
     except Exception as e:
         return JSONResponse({"error": str(e)}, status_code=500)
