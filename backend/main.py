@@ -1,9 +1,10 @@
 # backend/main.py
 from fastapi import FastAPI, File, UploadFile, Body
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, FileResponse
 import mammoth  # DOCX → HTML 변환용
 import tempfile
+import subprocess
 from docx import Document  # DOCX 텍스트 추출용
 import os, json, re
 from llm_api import extract_template_from_html, call_llm  # LLM 연동 함수
@@ -92,5 +93,30 @@ async def generate_report_api(data: dict = Body(...)):
         )
         report = call_llm(prompt, api_key=OPENAI_API_KEY)
         return JSONResponse({"report": report})
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+    
+
+@app.post("/html-to-docx")
+async def html_to_docx_api(data: dict = Body(...)):
+    html = data.get("html", "")
+    # 임시 HTML 파일 생성
+    with tempfile.NamedTemporaryFile(delete=False, suffix=".html", mode="w", encoding="utf-8") as html_file:
+        html_file.write(html)
+        html_file.flush()
+        html_path = html_file.name
+
+    # 임시 DOCX 파일 경로
+    docx_file = tempfile.NamedTemporaryFile(delete=False, suffix=".docx")
+    docx_path = docx_file.name
+    docx_file.close()
+
+    # pandoc 변환 실행
+    try:
+        subprocess.run(
+            ["pandoc", html_path, "-o", docx_path],
+            check=True
+        )
+        return FileResponse(docx_path, filename="report.docx", media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document")
     except Exception as e:
         return JSONResponse({"error": str(e)}, status_code=500)

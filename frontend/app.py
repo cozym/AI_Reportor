@@ -108,12 +108,33 @@ with tab4:
                 response = requests.post(REPORT_API_URL, json=payload)
             if response.status_code == 200:
                 report = response.json().get("report", "")
+                st.session_state.generated_report = report
                 st.markdown("### 생성된 보고서 (편집 가능)")
                 # 1. 편집 가능한 텍스트 에디터
                 edited_report = st.text_area("보고서 편집", report, height=400)
+                st.session_state.generated_report = edited_report  # 항상 최신 편집값 저장
                 # 2. HTML 렌더링된 형태
                 st.markdown("### 생성된 보고서 (HTML 미리보기)")
                 components.html(edited_report, height=600, scrolling=True)
+                if st.button("DOCX로 다운로드"):
+                    # 세션에서 보고서 내용 가져오기
+                    html_for_download = st.session_state.get("generated_report", "")
+                    if html_for_download:
+                        download_response = requests.post(
+                            "http://127.0.0.1:8000/html-to-docx",
+                            json={"html": html_for_download}
+                        )
+                        if download_response.status_code == 200:
+                            st.download_button(
+                                label="DOCX 파일 받기",
+                                data=download_response.content,
+                                file_name="report.docx",
+                                mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                            )
+                        else:
+                            st.error("DOCX 변환 실패")
+                    else:
+                        st.warning("생성된 보고서가 없습니다. 먼저 보고서를 생성하세요.")
             else:
                 st.error(f"보고서 생성 실패: {response.text}")
     else:
