@@ -2,11 +2,13 @@ import streamlit as st
 import requests
 
 BACKEND_URL = "http://127.0.0.1:8000/convert-docx"
+TEXT_API_URL = "http://127.0.0.1:8000/extract-text"
+
 
 st.set_page_config(page_title="DOCX Report Viewer", layout="wide")
 st.title("📝 DOCX 보고서 미리보기 & 편집기 (MVP)")
 
-tab1, tab2 = st.tabs(["파일 업로드", "직접 입력"])
+tab1, tab2, tab3 = st.tabs(["파일 업로드(HTML)", "파일 업로드(텍스트)", "직접 입력"])
 
 # 세션 상태에 내용 저장
 if "contents" not in st.session_state:
@@ -32,8 +34,25 @@ with tab1:
             st.error(f"서버 오류: {response.text}")
 
 with tab2:
-    manual_content = st.text_area("직접 입력", "", height=200)
-    if st.button("입력 내용 저장", key="save_manual_content"):
+    uploaded_file2 = st.file_uploader("DOCX 파일을 업로드하세요 (텍스트 추출)", type=["docx"], key="text_uploader")
+    if uploaded_file2:
+        with st.spinner("문서에서 텍스트 추출 중..."):
+            files = {"file": (uploaded_file2.name, uploaded_file2.getvalue(), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")}
+            response = requests.post(TEXT_API_URL, files=files)
+        if response.status_code == 200:
+            data = response.json()
+            text_content = data.get("text", "")
+            st.markdown("### 📄 추출된 텍스트")
+            edited_text = st.text_area("텍스트 편집", text_content, height=400, key="text_edit_area")
+            if st.button("이 텍스트 저장하기", key="save_text_content"):
+                st.session_state.contents.append(edited_text)
+                st.success("텍스트가 저장되었습니다.")
+        else:
+            st.error(f"서버 오류: {response.text}")
+
+with tab3:
+    manual_content = st.text_area("직접 입력", "", height=200, key="manual_input_area")
+    if st.button("입력 내용 저장", key="save_manual_content_tab3"):
         if manual_content.strip():
             st.session_state.contents.append(manual_content)
             st.success("직접 입력한 내용이 저장되었습니다.")
