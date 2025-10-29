@@ -4,3 +4,5 @@ mammoth
 python-docx
 requests
 streamlit
+openai
+python-dotenv

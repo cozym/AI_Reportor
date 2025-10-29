@@ -1,12 +1,19 @@
 # backend/main.py
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, UploadFile, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 import mammoth  # DOCX → HTML 변환용
 import tempfile
 from docx import Document  # DOCX 텍스트 추출용
+import os, json, re
+from llm_api import extract_template_from_html  # LLM 연동 함수
+from dotenv import load_dotenv
 
 app = FastAPI()
+
+
+load_dotenv()  # .env 파일 자동 로드
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 
 # CORS 허용 (Streamlit과 연동용)
 app.add_middleware(
@@ -39,6 +46,7 @@ async def convert_docx(file: UploadFile = File(...)):
 
 @app.post("/extract-text")
 async def extract_text(file: UploadFile = File(...)):
+    """DOCX에서 텍스트 추출하여 반환"""
     try:
         with tempfile.NamedTemporaryFile(delete=False, suffix=".docx") as tmp:
             tmp.write(await file.read())
@@ -46,5 +54,25 @@ async def extract_text(file: UploadFile = File(...)):
             doc = Document(tmp.name)
             text = "\n".join([para.text for para in doc.paragraphs])
         return JSONResponse({"text": text})
+    except Exception as e:
+        return JSONResponse({"error": str(e)}, status_code=500)
+    
+
+@app.post("/extract-template")
+async def extract_template_api(html: str = Body(..., embed=True)):
+    """HTML에서 템플릿 양식 추출하여 반환"""
+    try:
+        llm_response = extract_template_from_html(
+            html_content=html,
+            prompt_template_path="prompts/extract_template.txt",
+            api_key=OPENAI_API_KEY
+        )
+        # 응답에서 JSON 부분만 추출
+        match = re.search(r"\{.*\}", llm_response, re.DOTALL)
+        if match:
+            template_json = json.loads(match.group())
+            return JSONResponse({"template": template_json})
+        else:
+            return JSONResponse({"error": "LLM 응답에서 JSON 추출 실패"}, status_code=500)
     except Exception as e:
         return JSONResponse({"error": str(e)}, status_code=500)

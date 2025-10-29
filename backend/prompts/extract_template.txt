@@ -1,0 +1,5 @@
+아래 HTML 문서에서 목적, 구조, 어조, 스타일을 JSON 형태로 추출해줘.
+반드시 아래와 같은 키를 포함해서 응답해줘:
+{{name, purpose, structure, tone, style}}
+HTML:
+{html}
